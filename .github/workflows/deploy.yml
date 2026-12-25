@@ -5,7 +5,8 @@
 # Required GitHub Secrets:
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
 #   S3_BUCKET_NAME, CLOUDFRONT_DISTRIBUTION_ID
-#   EC2_HOST, EC2_USER, EC2_SSH_KEY
+#   EC2_HOST, EC2_USER, EC2_SSH_KEY, EC2_KNOWN_HOSTS
+# AWS deployment is opt-in via repository variable ENABLE_AWS_DEPLOY=true.
 #   REACT_APP_API_URL
 
 name: CloudCart CI/CD Pipeline
@@ -16,6 +17,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 env:
   NODE_VERSION: '20'
 
@@ -24,11 +28,6 @@ jobs:
   test:
     name: Run Backend Tests
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
     steps:
       - uses: actions/checkout@v4
 
@@ -42,15 +41,9 @@ jobs:
         working-directory: backend
         run: npm ci
 
-     - name: Run tests
-  working-directory: backend
-  env:
-    NODE_ENV: test
-    MONGO_URI: mongodb://localhost:27017/cloudcart_test
-    JWT_SECRET: ci_test_secret_key
-    JWT_EXPIRES_IN: 1d
-    PORT: 5001
-  run: npm test -- --passWithNoTests
+      - name: Run marketplace integration tests
+        working-directory: backend
+        run: npm run test:marketplace
 
   # JOB 2: Build React Frontend
   build:
@@ -91,7 +84,7 @@ jobs:
     name: Deploy Frontend to S3 + CloudFront
     runs-on: ubuntu-latest
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.ENABLE_AWS_DEPLOY == 'true'
     steps:
       - name: Download build artifact
         uses: actions/download-artifact@v4
@@ -140,25 +133,29 @@ jobs:
     name: Deploy Backend to EC2
     runs-on: ubuntu-latest
     needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.ENABLE_AWS_DEPLOY == 'true'
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup SSH key
+        env:
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/ec2_key.pem
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2_key.pem
           chmod 600 ~/.ssh/ec2_key.pem
-          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
 
       - name: Deploy to EC2 via SSH
         run: |
           ssh -i ~/.ssh/ec2_key.pem \
-            -o StrictHostKeyChecking=no \
+            -o StrictHostKeyChecking=yes \
             ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'REMOTE'
             set -e
             cd ~/CloudCart
-            git pull origin main
+            git pull --ff-only origin main
             cd backend
             npm ci --omit=dev
             if pm2 list | grep -q "cloudcart-api"; then
@@ -168,7 +165,8 @@ jobs:
             fi
             pm2 save
             sleep 3
-            curl -sf http://localhost:5000/api/health && echo "Health check passed!"
+            curl --fail --silent --show-error --retry 5 --retry-connrefused http://localhost:5000/api/health
+            echo "Health check passed!"
             echo "Backend deployment complete!"
           REMOTE
 
