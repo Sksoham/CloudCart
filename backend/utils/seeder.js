@@ -157,6 +157,9 @@ const sampleProducts = [
 ];
 
 const seedDB = async () => {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Demo seeding is disabled in production. Use an isolated local demo database.');
+  }
   await connectDB();
 
   if (process.argv[2] === '--destroy') {
