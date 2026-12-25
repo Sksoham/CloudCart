@@ -1,8 +1,8 @@
 # CloudCart — Full Stack E-Commerce on AWS Cloud
 
-A production-ready, multi-tier e-commerce web application built with the MERN stack and deployed on AWS Cloud infrastructure with automated CI/CD via GitHub Actions.
+An open-source MERN marketplace prototype for local shops, product reservations and in-store pickup, with Docker-based local setup and an AWS deployment workflow. Production deployment and operational readiness must be verified independently.
 
-[![CI/CD Pipeline](https://github.com/your-username/cloudcart/actions/workflows/deploy.yml/badge.svg)](https://github.com/your-username/cloudcart/actions)
+[![CI/CD Pipeline](https://github.com/Sksoham/CloudCart/actions/workflows/deploy.yml/badge.svg)](https://github.com/Sksoham/CloudCart/actions)
 ![Node](https://img.shields.io/badge/Node.js-20+-339933)
 ![React](https://img.shields.io/badge/React-18-61DAFB)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248)
@@ -12,7 +12,7 @@ A production-ready, multi-tier e-commerce web application built with the MERN st
 
 ## Project Description
 
-**CloudCart** is a cloud-native full-stack e-commerce platform demonstrating real-world software engineering and AWS cloud architecture skills. It includes a complete shopping experience: product browsing, cart management, order placement, JWT authentication, and an admin panel — all deployed on AWS with CI/CD.
+**CloudCart** is a cloud-native full-stack e-commerce platform demonstrating real-world software engineering and AWS cloud architecture skills. It includes a complete shopping experience: product browsing, cart management, order placement, JWT authentication, and an admin panel — with a documented AWS deployment workflow.
 
 ---
 
@@ -167,8 +167,8 @@ CloudCart/
 
 ### Clone & Install
 ```bash
-git clone https://github.com/your-username/cloudcart.git
-cd cloudcart
+git clone https://github.com/Sksoham/CloudCart.git
+cd CloudCart
 
 # Backend
 cd backend && npm install
@@ -191,7 +191,7 @@ JWT_EXPIRES_IN=7d
 JWT_COOKIE_EXPIRES_IN=7
 CLIENT_URL=http://localhost:3000
 ADMIN_EMAIL=admin@cloudcart.com
-ADMIN_PASSWORD=Admin@1234
+ADMIN_PASSWORD=your_unique_local_password
 ```
 
 ### frontend/.env
@@ -267,7 +267,7 @@ node utils/seeder.js           # seeds admin + 12 products
 node utils/seeder.js --destroy # wipe all data
 ```
 
-**Demo admin:** admin@cloudcart.com / Admin@1234
+**Local demo only:** admin@cloudcart.com / Admin@1234 unless overridden. Demo seeding is blocked when NODE_ENV=production. Do not expose the local demo to the internet.
 
 ---
 
@@ -276,7 +276,7 @@ node utils/seeder.js --destroy # wipe all data
 ### Frontend (S3 + CloudFront)
 
 1. Create S3 bucket, enable static website hosting
-2. Build: `REACT_APP_API_URL=http://<ec2-ip>:5000 npm run build`
+2. Build: `REACT_APP_API_URL=https://api.your-domain.example npm run build`
 3. Upload: `aws s3 sync build/ s3://your-bucket --delete`
 4. Create CloudFront distribution pointing to S3
 5. Add custom error page: 404 → /index.html (200) for SPA routing
@@ -289,23 +289,23 @@ curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt-get install -y nodejs
 sudo npm install -g pm2
 
-git clone https://github.com/your-username/cloudcart.git
-cd cloudcart/backend
+git clone https://github.com/Sksoham/CloudCart.git
+cd CloudCart/backend
 cp .env.example .env && nano .env  # set production values
 
 pm2 start server.js --name cloudcart-api
 pm2 startup && pm2 save
 ```
 
-**EC2 Security Group:** Allow port 22 (SSH) and 5000 (API)
+**EC2 Security Group:** Restrict SSH to authorized sources and serve the API via HTTPS through a reverse proxy or load balancer. Do not expose the raw application port publicly.
 
 ---
 
 ## CI/CD Pipeline
 
-`.github/workflows/deploy.yml` runs on every push to `main`:
+`.github/workflows/deploy.yml` validates pushes and pull requests to `main`. AWS deployment jobs are opt-in: set repository variable `ENABLE_AWS_DEPLOY=true` only after configuring the required secrets, a verified SSH host key, and a secure HTTPS API endpoint.
 
-1. **test** — Jest tests against in-workflow MongoDB
+1. **test** — isolated marketplace integration tests using MongoDB Memory Server
 2. **build** — `npm run build` (React production bundle)
 3. **deploy-frontend** — `aws s3 sync` + CloudFront invalidation
 4. **deploy-backend** — SSH → git pull → npm ci → pm2 reload
@@ -322,7 +322,8 @@ pm2 startup && pm2 save
 | EC2_HOST | EC2 public IP |
 | EC2_USER | ubuntu (or ec2-user) |
 | EC2_SSH_KEY | Full PEM key content |
-| REACT_APP_API_URL | http://your-ec2-ip:5000 |
+| EC2_KNOWN_HOSTS | Trusted SSH known_hosts entry obtained through a verified channel |
+| REACT_APP_API_URL | https://api.your-domain.example |
 
 ---
 
@@ -359,7 +360,7 @@ pm2 startup && pm2 save
 
 ## License
 
-MIT License — see LICENSE for details.
+MIT License — see [LICENSE](LICENSE) for software terms. Third-party media may have separate terms. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 > Built as a cloud computing internship portfolio project demonstrating full-stack development, REST API design, React architecture, AWS deployment, and DevOps automation.
 
